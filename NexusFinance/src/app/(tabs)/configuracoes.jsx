@@ -107,15 +107,26 @@ export default function Configuracoes() {
         <Icon name="chevron-right" size={26} color={cores.textoSecundario} />
       </TouchableOpacity>;
   }
-  return <TelaAnimada style={estilos.recipiente} atraso={60}>
+  return <TelaAnimada larguraMaxima={640} style={estilos.recipiente} atraso={60}>
       <ScrollView showsVerticalScrollIndicator={false} contentContainerStyle={estilosCompartilhados.espacamentoInferior120}>
         {erro ? <Text style={estilosCompartilhados.erroTexto}>{erro}</Text> : null}
+        <CartaoAnimado style={[estilos.cartao, { marginBottom: 4 }]} atraso={20}>
+          <View style={{paddingHorizontal:18,paddingVertical:16,flexDirection:'row',alignItems:'center',gap:12}}>
+            <View style={{width:48,height:48,borderRadius:16,alignItems:'center',justifyContent:'center',backgroundColor:cores.primariaSuave}}>
+              <Icon name="tune" size={26} color={cores.primaria}/>
+            </View>
+            <View style={{flex:1,minWidth:0}}>
+              <Text style={{color:cores.textoPrincipal,fontSize:21,fontWeight:'800'}}>Configurações</Text>
+              <Text style={{color:cores.textoSecundario,fontSize:13,lineHeight:19,marginTop:3}}>Personalize avisos, aparência e acesso aos seus dados.</Text>
+            </View>
+          </View>
+        </CartaoAnimado>
         <CartaoAnimado style={estilos.cartao} atraso={40}>
           <Text style={estilos.cartaoTitulo}>Preferências</Text>
           <View style={estilos.item}>
             <View style={estilos.itemEsquerda}>
               <Icon name="notifications" size={26} color={cores.primaria} />
-              <Text style={estilos.itemTexto}>Avisos financeiros no app</Text>
+              <Text style={estilos.itemTexto}>Avisos e prazos de metas</Text>
             </View>
             <Switch accessibilityLabel="Avisos financeiros no app" value={notificacoes} disabled={carregando || salvando} onValueChange={alterarNotificacoes} thumbColor={cores.sobrePrimaria} trackColor={{
             false: cores.interruptorDesligado,
@@ -187,9 +198,15 @@ export default function Configuracoes() {
           {item('lock', 'Alterar senha', () => router.push('/auth/recuperarSenha'))}
         </CartaoAnimado>
         <CartaoAnimado style={estilos.cartao} atraso={180}>
-          <Text style={estilos.cartaoTitulo}>Dados e ajuda</Text>
+          <Text style={estilos.cartaoTitulo}>Organização e dados</Text>
+          {item('category','Gerenciar categorias',()=>router.push('/categoria'))}
+          <View style={estilos.divisor} />
           {item('download', exportando ? 'Exportando...' : 'Exportar transações (CSV)', exportar, exportando)}
           <View style={estilos.divisor} />
+          {item('delete-outline','Solicitar exclusão da conta',()=>setConfirmandoExclusao(true),solicitandoExclusao)}
+        </CartaoAnimado>
+        <CartaoAnimado style={estilos.cartao}>
+          <Text style={estilos.cartaoTitulo}>Ajuda</Text>
           {item('help-outline', 'Central de ajuda', () => router.push('/menus/centralAjuda'))}
           <View style={estilos.divisor} />
           {item('info', 'Sobre o aplicativo', () => router.push('/menus/sobreApp'))}

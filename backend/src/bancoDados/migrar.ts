@@ -4,6 +4,10 @@ import { bancoDados } from "./bancoDados";
 // Isso permite atualizar bancos antigos sem apagar dados ou repetir comandos já executados.
 // SHOW COLUMNS/SHOW TABLES verificam cada estrutura antes de criar ou alterar.
 async function migrar() {
+  const [prazoMeta] = await bancoDados.query<RowDataPacket[]>("SHOW COLUMNS FROM metas LIKE 'data_prazo'");
+  if (!prazoMeta.length) await bancoDados.query('ALTER TABLE metas ADD COLUMN data_prazo DATE NULL AFTER data_inicio');
+  const [limite] = await bancoDados.query<RowDataPacket[]>("SHOW COLUMNS FROM configuracoes LIKE 'limite_gasto_total'");
+  if (!limite.length) await bancoDados.query('ALTER TABLE configuracoes ADD COLUMN limite_gasto_total DECIMAL(12,2) NOT NULL DEFAULT 0');
   const [fotoPerfil] = await bancoDados.query<RowDataPacket[]>("SHOW COLUMNS FROM usuarios LIKE 'foto_perfil_binaria'");
   if (!fotoPerfil.length) await bancoDados.query('ALTER TABLE usuarios ADD COLUMN foto_perfil_binaria MEDIUMBLOB NULL');
   const [colunas] = await bancoDados.query<RowDataPacket[]>("SHOW COLUMNS FROM recorrencias LIKE 'ultima_geracao'");

@@ -1,3 +1,4 @@
+import Constants from 'expo-constants';
 import React from 'react';
 import BarraNavegacao from "../../componentes/BarraNavegacao";
 import { CartaoAnimado, TelaAnimada } from "../../componentes/TelaAnimada";
@@ -15,21 +16,28 @@ export default function SobreApp() {
     estilosCompartilhados,
     estilosSobreApp: estilos
   } = useEstilosApp();
-  return <TelaAnimada style={estilos.recipiente} atraso={60}>
+  return <TelaAnimada larguraMaxima={640} style={estilos.recipiente} atraso={60}>
       <ScrollView showsVerticalScrollIndicator={false} contentContainerStyle={estilosCompartilhados.espacamentoInferior120}>
         <CartaoAnimado style={estilos.mainCartao} atraso={40}>
-          <Text style={estilos.appNome}>Nexus Finance</Text>
+          <View style={{alignItems:'center',paddingVertical:6}}>
+            <View style={{width:58,height:58,borderRadius:18,alignItems:'center',justifyContent:'center',backgroundColor:cores.primariaSuave,marginBottom:10}}>
+              <Icon name="account-balance-wallet" size={30} color={cores.primaria}/>
+            </View>
+            <Text style={estilos.appNome}>Nexus Finance</Text>
+            <Text style={{color:cores.textoSecundario,marginTop:6,textAlign:'center'}}>Organize seu dinheiro com clareza</Text>
+            <Text style={{color:cores.textoSecundario,marginTop:4,fontSize:12}}>Versão {Constants.expoConfig?.version || '1.0.0'}</Text>
+          </View>
         </CartaoAnimado>
 
         <CartaoAnimado style={estilos.featuresCartao} atraso={120}>
-          <Text style={estilos.featuresTitulo}>Sua Gestão Financeira, Descomplicada</Text>
+          <Text style={estilos.featuresTitulo}>Recursos do aplicativo</Text>
 
           <View style={estilos.destaqueLinha}>
             <View style={[estilos.destaqueIcone, estilosCompartilhados.destaqueRoxo]}>
               <Icon name="wallet-travel" size={22} color={cores.sobrePrimaria} />
             </View>
             <View style={estilos.destaqueTexts}>
-              <Text style={estilos.destaqueTitulo}>Organização Completa</Text>
+              <Text accessibilityRole="link" onPress={()=>router.push('/categoria')} style={[estilos.destaqueTitulo,{color:cores.textoLink}]}>Categorias ›</Text>
               <Text style={estilos.destaqueTexto}>
                 Centralize todas as suas contas, receitas e despesas em um só lugar
               </Text>
@@ -41,8 +49,8 @@ export default function SobreApp() {
               <Icon name="flag" size={22} color={cores.sobrePrimaria} />
             </View>
             <View style={estilos.destaqueTexts}>
-              <Text style={estilos.destaqueTitulo}>Metas Financeiras</Text>
-              <Text style={estilos.destaqueTexto}>Defina e acompanhe suas metas com facilidade.</Text>
+              <Text accessibilityRole="link" onPress={()=>router.push('/metas')} style={[estilos.destaqueTitulo,{color:cores.textoLink}]}>Metas Financeiras ›</Text>
+              <Text style={estilos.destaqueTexto}>Escolha um prazo, reserve receitas e acompanhe o que falta guardar.</Text>
             </View>
           </View>
 
@@ -51,7 +59,7 @@ export default function SobreApp() {
               <Icon name="insert-chart" size={22} color={cores.sobrePrimaria} />
             </View>
             <View style={estilos.destaqueTexts}>
-              <Text style={estilos.destaqueTitulo}>Painel financeiro</Text>
+              <Text accessibilityRole="link" onPress={()=>router.push('/painel')} style={[estilos.destaqueTitulo,{color:cores.textoLink}]}>Painel financeiro ›</Text>
               <Text style={estilos.destaqueTexto}>Visualize seu progresso com gráficos claros.</Text>
             </View>
           </View>
@@ -61,7 +69,7 @@ export default function SobreApp() {
               <Icon name="sync-alt" size={22} color={cores.sobrePrimaria} />
             </View>
             <View style={estilos.destaqueTexts}>
-              <Text style={estilos.destaqueTitulo}>Controle de Fluxo</Text>
+              <Text accessibilityRole="link" onPress={()=>router.push('/fluxoFinanceiro')} style={[estilos.destaqueTitulo,{color:cores.textoLink}]}>Controle de Fluxo ›</Text>
               <Text style={estilos.destaqueTexto}>
                 Entenda seu fluxo de caixa para um futuro financeiro saudável.
               </Text>

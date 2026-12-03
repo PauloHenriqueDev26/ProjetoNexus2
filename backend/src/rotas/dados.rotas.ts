@@ -45,7 +45,7 @@ rotasDados.put('/configuracoes', async (requisicao: RequisicaoAutenticada, respo
     if (tema !== undefined && tema !== 'claro' && tema !== 'escuro') return resposta.status(400).json({
       mensagem: 'Escolha tema claro ou escuro.'
     });
-    const limiteNumerico = limiteGastoTotal === undefined ? undefined : converterValorMonetario(limiteGastoTotal);
+    const limiteNumerico = limiteGastoTotal === undefined ? undefined : Number(limiteGastoTotal);
     if (limiteNumerico !== undefined && (!Number.isFinite(limiteNumerico) || limiteNumerico < 0)) return resposta.status(400).json({
       mensagem: 'Informe um valor de limite válido.'
     });
@@ -117,9 +117,9 @@ rotasDados.get('/financeiro/transacoes', async (requisicao: RequisicaoAutenticad
         tipo: linha.tipo === 'Receita' ? 'Receitas' : 'Despesas',
         valor: Number(linha.valor),
         data: String(linha.data),
-        status: linha.status === 'Cancelada' ? 'Pendente' : String(linha.status),
+        status: String(linha.status),
         futura: Boolean(linha.futura),
-        podeConfirmar: linha.status === 'Pendente',
+        podeConfirmar: linha.status === 'Pendente' && !linha.futura,
         observacao: linha.observacao ? String(linha.observacao) : '',
         conta: String(linha.conta),
         tipoContaId: String(linha.tipoContaId),
@@ -157,14 +157,6 @@ rotasDados.put('/financeiro/transacoes/:id', upload.single('arquivo'), async (re
     proximo(falha);
   }
 });
-rotasDados.delete('/financeiro/transacoes/:id', async (requisicao: RequisicaoAutenticada, resposta, proximo) => {
-  try {
-    const resultado = await excluirTransacao(requisicao.userId!, requisicao.params.id);
-    resposta.json(resultado);
-  } catch (falha) {
-    proximo(falha);
-  }
-});
 rotasDados.patch('/financeiro/transacoes/:id/confirmar', async (requisicao: RequisicaoAutenticada, resposta, proximo) => {
   try {
     const status = await confirmarTransacao(requisicao.userId!, requisicao.params.id);
@@ -181,6 +173,8 @@ rotasDados.patch('/financeiro/transacoes/:id/confirmar', async (requisicao: Requ
 rotasDados.get('/metas', async (requisicao: RequisicaoAutenticada, resposta, proximo) => {
   try {
     const [linhas] = await bancoDados.query<DataRow[]>(`SELECT m.id_meta AS id, m.nome, m.valor_objetivo AS objetivo, m.status,
+        DATE_FORMAT(m.data_prazo, '%Y-%m-%d') AS prazo, DATEDIFF(m.data_prazo, CURDATE()) AS dias,
+        COALESCE(SUM(IF(mm.id_transacao IS NOT NULL AND mm.tipo = 'deposito', mm.valor, 0)), 0) AS vinculado,
         COALESCE(SUM(CASE WHEN mm.tipo = 'deposito' THEN mm.valor ELSE -mm.valor END), 0) AS atual
        FROM metas m LEFT JOIN movimentacoes_metas mm ON mm.id_meta = m.id_meta
        WHERE m.id_usuario = ? GROUP BY m.id_meta ORDER BY m.criada_em DESC`, [requisicao.userId]);
@@ -190,6 +184,9 @@ rotasDados.get('/metas', async (requisicao: RequisicaoAutenticada, resposta, pro
         nome: String(linha.nome),
         objetivo: Number(linha.objetivo),
         atual: Number(linha.atual),
+        vinculado: Number(linha.vinculado),
+        prazo: linha.prazo === null ? null : String(linha.prazo),
+        dias: linha.dias === null ? null : Number(linha.dias),
         status: String(linha.status)
       }))
     });
@@ -200,11 +197,13 @@ rotasDados.get('/metas', async (requisicao: RequisicaoAutenticada, resposta, pro
 rotasDados.post('/metas', async (requisicao: RequisicaoAutenticada, resposta, proximo) => {
   try {
     const nome = typeof requisicao.body.nome === 'string' ? requisicao.body.nome.trim() : '';
+    const prazo = requisicao.body.prazo ?? null;
     const alvo = converterValorMonetario(requisicao.body.objetivo);
     const atual = converterValorMonetario(requisicao.body.atual ?? 0);
     if (nome.length < 2 || nome.length > 150) return resposta.status(400).json({
       mensagem: 'O nome da meta deve ter entre 2 e 150 caracteres.'
     });
+    if (prazo !== null && (typeof prazo !== 'string' || !dataTransacaoValida(prazo))) return resposta.status(400).json({ mensagem: 'Informe um prazo válido para a meta.' });
     if (!Number.isFinite(alvo) || alvo <= 0 || alvo > 9999999999.99) return resposta.status(400).json({
       mensagem: 'Informe um objetivo válido.'
     });
@@ -214,7 +213,7 @@ rotasDados.post('/metas', async (requisicao: RequisicaoAutenticada, resposta, pr
     const conexao = await bancoDados.getConnection();
     try {
       await conexao.beginTransaction();
-      const [resultado] = await conexao.execute<ResultSetHeader>('INSERT INTO metas (id_usuario, nome, valor_objetivo, data_inicio, status) VALUES (?, ?, ?, CURDATE(), ?)', [requisicao.userId!, nome, alvo, atual >= alvo ? 'concluida' : 'em_andamento']);
+      const [resultado] = await conexao.execute<ResultSetHeader>('INSERT INTO metas (id_usuario, nome, valor_objetivo, data_inicio, data_prazo, status) VALUES (?, ?, ?, CURDATE(), ?, ?)', [requisicao.userId!, nome, alvo, prazo, atual >= alvo ? 'concluida' : 'em_andamento']);
       if (atual > 0) {
         await conexao.execute("INSERT INTO movimentacoes_metas (id_meta, tipo, valor, data_movimentacao, descricao) VALUES (?, 'deposito', ?, CURDATE(), 'Valor inicial')", [resultado.insertId, atual]);
       }
@@ -237,6 +236,8 @@ rotasDados.put('/metas/:id', async (requisicao: RequisicaoAutenticada, resposta,
   try {
     const id = identificadorPositivo(requisicao.params.id);
     const nome = typeof requisicao.body.nome === 'string' ? requisicao.body.nome.trim() : '';
+    const prazoInformado = Object.prototype.hasOwnProperty.call(requisicao.body || {}, 'prazo');
+    const prazo = prazoInformado ? requisicao.body.prazo ?? null : undefined;
     const alvo = converterValorMonetario(requisicao.body.objetivo);
     const atual = converterValorMonetario(requisicao.body.atual ?? 0);
     if (!id) return resposta.status(400).json({
@@ -245,6 +246,7 @@ rotasDados.put('/metas/:id', async (requisicao: RequisicaoAutenticada, resposta,
     if (nome.length < 2 || nome.length > 150) return resposta.status(400).json({
       mensagem: 'O nome da meta deve ter entre 2 e 150 caracteres.'
     });
+    if (prazoInformado && prazo !== null && (typeof prazo !== 'string' || !dataTransacaoValida(prazo))) return resposta.status(400).json({ mensagem: 'Informe um prazo válido para a meta.' });
     if (!Number.isFinite(alvo) || alvo <= 0 || alvo > 9999999999.99) return resposta.status(400).json({
       mensagem: 'Informe um objetivo válido.'
     });
@@ -269,7 +271,7 @@ rotasDados.put('/metas/:id', async (requisicao: RequisicaoAutenticada, resposta,
         await conexao.execute(`INSERT INTO movimentacoes_metas (id_meta, tipo, valor, data_movimentacao, descricao)
            VALUES (?, ?, ?, CURDATE(), 'Ajuste manual da meta')`, [id, diferenca > 0 ? 'deposito' : 'retirada', Math.abs(diferenca)]);
       }
-      await conexao.execute('UPDATE metas SET nome = ?, valor_objetivo = ?, status = ? WHERE id_meta = ? AND id_usuario = ?', [nome, alvo, atual >= alvo ? 'concluida' : 'em_andamento', id, requisicao.userId!]);
+      await conexao.execute('UPDATE metas SET data_prazo = IF(?, ?, data_prazo), nome = ?, valor_objetivo = ?, status = ? WHERE id_meta = ? AND id_usuario = ?', [prazoInformado, prazo ?? null, nome, alvo, atual >= alvo ? 'concluida' : 'em_andamento', id, requisicao.userId!]);
       await conexao.commit();
       resposta.json({
         mensagem: atual >= alvo ? 'Meta atualizada e concluída.' : 'Meta atualizada com sucesso.'

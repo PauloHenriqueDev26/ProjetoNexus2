@@ -1,3 +1,4 @@
+import { dataParaIso } from '../../servicos/entradaData.mjs';
 import ModalAviso from "../../componentes/ModalAviso";
 import CampoData from "../../componentes/CampoData";
 import { SeletoresTransacao, AnexoTransacao } from "../../componentes/OpcoesTransacao";
@@ -144,7 +145,7 @@ export default function NovaReceita() {
             </View>
             <View style={estilosCompartilhados.flexivel}>
               <Text style={estilos.listaItemTexto}>Receita recebida</Text>
-              <Text style={estilos.listaItemSecundario}>{recebida ? 'Confirmada' : 'Pendente'}</Text>
+              <Text style={estilos.listaItemSecundario}>{dataParaIso(dados) > hoje() ? (recebida ? 'Agendada · entra no saldo na data indicada' : 'Agendada · aguarda confirmação') : recebida ? 'Confirmada' : 'Pendente'}</Text>
             </View>
             <Switch accessibilityLabel="Receita recebida" value={recebida} disabled={salvando} onValueChange={valorAuxiliar => {
               setRecebida(valorAuxiliar);
@@ -171,7 +172,7 @@ export default function NovaReceita() {
             </View>
             <View style={estilosCompartilhados.flexivel}>
               <Text style={estilos.listaItemTexto}>Enviar para uma meta</Text>
-              <Text style={estilos.listaItemSecundario}>Destinar esta receita para uma meta</Text>
+              <Text style={estilos.listaItemSecundario}>Reservar esta receita e descontá-la do saldo disponível</Text>
             </View>
             <Switch value={enviarParaMeta} onValueChange={alterarEnvioParaMeta} disabled={salvando || !recebida || parcelada} />
           </View>

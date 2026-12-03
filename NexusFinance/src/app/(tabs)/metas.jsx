@@ -3,7 +3,9 @@ import AbasLista from '../../componentes/AbasLista';
 import Paginacao from '../../componentes/Paginacao';
 import React, { useCallback, useRef, useState } from 'react';
 import { FlatList, Modal, Text, TouchableOpacity, View } from 'react-native';
-import { useFocusEffect } from 'expo-router';
+import CampoData from '../../componentes/CampoData';
+import { dataParaIso, formatarEntradaData } from '../../servicos/entradaData.mjs';
+import { router, useLocalSearchParams, useFocusEffect } from 'expo-router';
 import Icon from '@expo/vector-icons/MaterialIcons';
 import BarraNavegacao from "../../componentes/BarraNavegacao";
 import { CartaoAnimado, TelaAnimada } from "../../componentes/TelaAnimada";
@@ -37,6 +39,16 @@ function concluida(meta) {
   return meta.status !== 'cancelada' && (meta.status === 'concluida' || progresso(meta) >= 100);
 }
 
+function acompanhamento(meta) {
+  const restanteCentavos = Math.max(0, Math.round((Number(meta.objetivo) - Number(meta.atual)) * 100));
+  if (restanteCentavos === 0) return { tipo: 'concluida', restante: 0, diario: 0 };
+  if (!meta.prazo || meta.dias === null || meta.dias === undefined) return { tipo: 'sem_prazo', restante: restanteCentavos / 100 };
+  const dias = Number(meta.dias);
+  if (!Number.isFinite(dias)) return { tipo: 'sem_prazo', restante: restanteCentavos / 100 };
+  if (dias < 0) return { tipo: 'prazo_vencido', restante: restanteCentavos / 100 };
+  return { tipo: 'diario', restante: restanteCentavos / 100, diario: Math.ceil(restanteCentavos / Math.max(1, dias)) / 100, dias };
+}
+
 export default function Metas() {
   const {
     cores,
@@ -44,10 +56,13 @@ export default function Metas() {
     estilosMetas: estilos,
     estilosCompartilhados
   } = useEstilosApp();
+  const { novo } = useLocalSearchParams();
+  const [prazo, setPrazo] = useState('');
   const travaEnvio = useRef(false);
   const [modalVisivel, setModalVisivel] = useState(false);
   const [modoEdicao, setModoEdicao] = useState(false);
   const [metaSelecionada, setMetaSelecionada] = useState(null);
+  const [metaParaDetalhes, setMetaParaDetalhes] = useState(null);
   const [metaParaExcluir, setMetaParaExcluir] = useState(null);
   const [nomeMeta, setNomeMeta] = useState('');
   const [valorMeta, setValorMeta] = useState('');
@@ -74,24 +89,33 @@ export default function Metas() {
   useFocusEffect(useCallback(() => {
     carregarMetas();
   }, [carregarMetas]));
-  function limparFormulario() {
+  const limparFormulario = useCallback(() => {
     setNomeMeta('');
+    setPrazo('');
     setValorMeta('');
     setValorAtual('');
     setMetaSelecionada(null);
     setModoEdicao(false);
-  }
+  }, []);
   function fecharModal() {
     setModalVisivel(false);
     setErro('');
     limparFormulario();
   }
-  function abrirNovaMeta() {
+  const abrirNovaMeta = useCallback(() => {
     limparFormulario();
     setErro('');
     setModalVisivel(true);
-  }
+  }, [limparFormulario]);
+  React.useEffect(() => {
+    if (novo === '1') {
+      abrirNovaMeta();
+      router.setParams({ novo: undefined });
+    }
+  }, [novo, abrirNovaMeta]);
+
   function abrirEdicao(item) {
+    setPrazo(item.prazo || '');
     setMetaSelecionada(item);
     setModoEdicao(true);
     setNomeMeta(item.nome);
@@ -102,6 +126,8 @@ export default function Metas() {
   }
   async function salvarMeta() {
     if (travaEnvio.current) return;
+    if (nomeMeta.trim().length < 2) return setErro('Informe um nome com pelo menos 2 caracteres.');
+    if (prazo && !dataParaIso(prazo)) return setErro('Confira a data de conclusão.');
     const objetivoNumerico = moedaParaNumero(valorMeta);
     const atualNumerico = valorAtual ? moedaParaNumero(valorAtual) : 0;
     if (!Number.isFinite(objetivoNumerico) || objetivoNumerico <= 0) {
@@ -121,7 +147,9 @@ export default function Metas() {
         method: modoEdicao ? 'PUT' : 'POST',
         body: JSON.stringify({
           nome: nomeMeta,
+          prazo: prazo ? dataParaIso(prazo) : null,
           objetivo: objetivoNumerico,
+          atualAnterior: modoEdicao ? metaSelecionada.atual : undefined,
           atual: atualNumerico
         })
       });
@@ -175,10 +203,14 @@ export default function Metas() {
   }) {
     const porcentagem = progresso(item);
     const metaConcluida = concluida(item);
+    const plano = acompanhamento(item);
     return <CartaoAnimado style={[estilos.cartao, metaConcluida && estilos.cartaoConcluida]} atraso={80 + index * 60}>
         <View style={estilos.cartaoCabecalho}>
           <Icon name={metaConcluida ? 'check-circle' : 'track-changes'} size={32} color={metaConcluida ? cores.sucesso : cores.primaria} />
-          <Text style={estilos.nomeMeta}>{item.nome}</Text>
+          <View style={{flex:1,minWidth:0}}>
+            <Text style={estilos.nomeMeta}>{item.nome}</Text>
+            {item.prazo && <Text style={{color:cores.textoSecundario,marginTop:4}}>{formatarEntradaData(item.prazo)}{metaConcluida ? '' : item.dias < 0 ? ' · Prazo encerrado' : item.dias === 0 ? ' · Hoje' : item.dias === 1 ? ' · Amanhã' : ' · Faltam '+item.dias+' dias'}</Text>}
+          </View>
           <View style={estilos.acoesCartao}>
             <TouchableOpacity style={estilos.botaoAcao} onPress={() => abrirEdicao(item)} accessibilityLabel={`Editar meta ${item.nome}`}>
               <Icon name="edit" size={21} color={cores.primaria} />
@@ -209,6 +241,11 @@ export default function Metas() {
         <Text style={[estilos.porcentagem, metaConcluida && estilos.porcentagemConcluida]}>
           {porcentagem.toFixed(0)}%
         </Text>
+        {!metaConcluida && plano.tipo === 'diario' ? <Text style={{ color: cores.textoSecundario, fontSize: 13, lineHeight: 19, marginTop: 8, textAlign: 'center' }}>Guarde {formatarReais(plano.diario)} por dia para alcançar sua meta no prazo.</Text> : null}
+        <TouchableOpacity accessibilityRole="button" onPress={() => setMetaParaDetalhes(item)} style={{ minHeight: 44, flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 7, marginTop: 12, borderRadius: 12, borderWidth: 1, borderColor: cores.primaria }}>
+          <Icon name="insights" size={18} color={cores.primaria} />
+          <Text style={{ color: cores.primaria, fontWeight: '700' }}>Ver detalhes</Text>
+        </TouchableOpacity>
       </CartaoAnimado>;
   }
   return <TelaAnimada style={estilos.recipiente} atraso={60}>
@@ -232,17 +269,97 @@ export default function Metas() {
         <Text style={estilos.botaoTexto}>Adicionar Meta</Text>
       </TouchableOpacity>
 
+      <Modal visible={Boolean(metaParaDetalhes)} transparent animationType="fade" onRequestClose={() => setMetaParaDetalhes(null)}>
+        <AreaTeclado modal style={estilosTeclado.desvioArea}>
+          <RolagemFormulario contentContainerStyle={[estilos.modalFundo, estilosTeclado.modalRolagemConteudo]} keyboardShouldPersistTaps="handled">
+            {metaParaDetalhes ? (() => {
+              const meta = metaParaDetalhes;
+              const plano = acompanhamento(meta);
+              const porcentagemMeta = progresso(meta);
+              return <CartaoAnimado style={[estilos.modal, { width: '100%', maxWidth: 500, alignItems: 'stretch' }]} atraso={20}>
+                <View style={{ flexDirection: 'row', alignItems: 'center', gap: 12, marginBottom: 16 }}>
+                  <View style={{ width: 46, height: 46, borderRadius: 15, alignItems: 'center', justifyContent: 'center', backgroundColor: cores.primariaSuave }}>
+                    <Icon name={concluida(meta) ? 'check-circle' : 'track-changes'} size={25} color={concluida(meta) ? cores.sucesso : cores.primaria} />
+                  </View>
+                  <View style={{ flex: 1, minWidth: 0 }}>
+                    <Text accessibilityRole="header" style={{ color: cores.textoPrincipal, fontSize: 20, fontWeight: '700' }}>{meta.nome}</Text>
+                    <Text style={{ color: cores.textoSecundario, fontSize: 13, marginTop: 3 }}>{concluida(meta) ? 'Objetivo alcançado' : 'Acompanhe seu progresso'}</Text>
+                  </View>
+                </View>
+                <View style={estilos.progressoFundo}><View style={[estilos.progressoFill, concluida(meta) && estilos.progressoFillConcluida, { width: `${porcentagemMeta}%` }]} /></View>
+                <Text style={{ color: concluida(meta) ? cores.sucesso : cores.primaria, fontSize: 24, fontWeight: '800', textAlign: 'right', marginTop: 8 }}>{porcentagemMeta.toFixed(0)}%</Text>
+                <View style={{ marginTop: 12, gap: 10 }}>
+                  {[['Guardado', formatarReais(meta.atual)], ['Objetivo', formatarReais(meta.objetivo)], ['Falta', formatarReais(plano.restante)]].map(([rotulo, valor]) => <View key={rotulo} style={{ flexDirection: 'row', justifyContent: 'space-between', gap: 12 }}>
+                    <Text style={{ color: cores.textoSecundario, fontSize: 14 }}>{rotulo}</Text>
+                    <Text style={{ color: cores.textoPrincipal, fontSize: 14, fontWeight: '700' }}>{valor}</Text>
+                  </View>)}
+                </View>
+                <View style={{ marginTop: 18, padding: 14, borderRadius: 14, backgroundColor: cores.superficieElevada }}>
+                  <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8 }}>
+                    <Icon name={plano.tipo === 'concluida' ? 'celebration' : plano.tipo === 'diario' ? 'event-available' : 'lightbulb-outline'} size={21} color={cores.primaria} />
+                    <Text style={{ color: cores.textoPrincipal, fontSize: 15, fontWeight: '700', flex: 1 }}>
+                      {plano.tipo === 'concluida' ? 'Parabéns! Você alcançou seu objetivo.' : plano.tipo === 'diario' ? `Economize ${formatarReais(plano.diario)} por dia` : plano.tipo === 'prazo_vencido' ? 'Seu prazo terminou' : 'Defina um prazo para sua meta'}
+                    </Text>
+                  </View>
+                  <Text style={{ color: cores.textoSecundario, fontSize: 13, lineHeight: 19, marginTop: 6 }}>
+                    {plano.tipo === 'concluida' ? 'Seu esforço valeu a pena. Aproveite essa conquista!' : plano.tipo === 'diario' ? `${formatarReais(plano.restante)} restantes em ${plano.dias === 0 ? 'hoje' : `${plano.dias} ${plano.dias === 1 ? 'dia' : 'dias'}`} para chegar lá.` : plano.tipo === 'prazo_vencido' ? 'Edite a meta e escolha uma nova data para receber uma sugestão diária.' : 'Com uma data de conclusão, mostramos quanto guardar por dia para chegar lá.'}
+                  </Text>
+                </View>
+                {meta.prazo ? <Text style={{ color: cores.textoSecundario, fontSize: 13, marginTop: 14 }}>Prazo: {formatarEntradaData(meta.prazo)}{meta.dias < 0 ? ' · vencido' : meta.dias === 0 ? ' · hoje' : ` · ${meta.dias} dias restantes`}</Text> : null}
+                <View style={{ flexDirection: 'row', justifyContent: 'flex-end', flexWrap: 'wrap', gap: 10, marginTop: 20 }}>
+                  <TouchableOpacity accessibilityRole="button" onPress={() => setMetaParaDetalhes(null)} style={{ minHeight: 46, justifyContent: 'center', paddingHorizontal: 16, borderRadius: 12, borderWidth: 1, borderColor: cores.borda }}>
+                    <Text style={{ color: cores.textoPrincipal, fontWeight: '700' }}>Fechar</Text>
+                  </TouchableOpacity>
+                  <TouchableOpacity accessibilityRole="button" onPress={() => { setMetaParaDetalhes(null); abrirEdicao(meta); }} style={{ minHeight: 46, flexDirection: 'row', alignItems: 'center', gap: 7, justifyContent: 'center', paddingHorizontal: 16, borderRadius: 12, backgroundColor: cores.primaria }}>
+                    <Icon name="edit" size={18} color={cores.sobrePrimaria} />
+                    <Text style={{ color: cores.sobrePrimaria, fontWeight: '700' }}>Editar meta</Text>
+                  </TouchableOpacity>
+                </View>
+              </CartaoAnimado>;
+            })() : null}
+          </RolagemFormulario>
+        </AreaTeclado>
+      </Modal>
+
       <Modal visible={modalVisivel} transparent animationType="fade" onRequestClose={fecharModal}>
         <AreaTeclado modal style={estilosTeclado.desvioArea}>
           <RolagemFormulario contentContainerStyle={[estilos.modalFundo, estilosTeclado.modalRolagemConteudo]} keyboardShouldPersistTaps="handled">
-            <CartaoAnimado style={estilos.modal} atraso={30}>
-              <Text accessibilityRole="header" style={estilos.modalTitulo}>{modoEdicao ? 'Editar meta' : 'Nova meta'}</Text>
-              <Text style={{ color: cores.textoSecundario, fontSize: 14, fontWeight: '600', marginHorizontal: 4, marginBottom: 6 }}>Qual é o nome da meta?</Text>
-              <CampoFormulario accessibilityLabel="Nome da meta" style={estilos.campo} maxLength={150} value={nomeMeta} onChangeText={setNomeMeta} />
-              <Text style={{ color: cores.textoSecundario, fontSize: 14, fontWeight: '600', marginHorizontal: 4, marginBottom: 6 }}>Qual é o valor da meta?</Text>
-              <CampoFormulario accessibilityLabel="Valor da meta" style={estilos.campo} keyboardType="decimal-pad" value={valorMeta} onChangeText={setValorMeta} mask="currency" />
-              <Text style={{ color: cores.textoSecundario, fontSize: 14, fontWeight: '600', marginHorizontal: 4, marginBottom: 6 }}>Quanto você já guardou?</Text>
-              <CampoFormulario accessibilityLabel="Valor já guardado" style={estilos.campo} keyboardType="decimal-pad" value={valorAtual} onChangeText={setValorAtual} mask="currency" />
+            <CartaoAnimado style={[estilos.modal,{width:'100%',maxWidth:500,alignItems:'stretch',height:'auto',borderRadius:22}]} atraso={30}>
+              <View style={{flexDirection:'row',alignItems:'flex-start',justifyContent:'space-between',gap:12,paddingBottom:14,borderBottomWidth:1,borderBottomColor:cores.borda}}>
+                <View style={{flexDirection:'row',alignItems:'center',flex:1,minWidth:0,gap:10}}>
+                  <View style={{width:42,height:42,borderRadius:14,alignItems:'center',justifyContent:'center',backgroundColor:cores.primariaSuave}}>
+                    <Icon name={modoEdicao?'edit':'flag'} size={22} color={cores.primaria}/>
+                  </View>
+                  <View style={{flex:1,minWidth:0}}>
+                    <Text accessibilityRole="header" style={estilos.modalTitulo}>{modoEdicao ? 'Editar meta' : 'Nova meta'}</Text>
+                    <Text style={{color:cores.textoSecundario,fontSize:12,marginTop:3}}>{modoEdicao?'Acompanhe e ajuste seu objetivo':'Defina um objetivo com prazo claro'}</Text>
+                  </View>
+                </View>
+                <TouchableOpacity accessibilityRole="button" accessibilityLabel="Fechar" onPress={fecharModal} disabled={salvando} style={{width:44,height:44,borderRadius:22,alignItems:'center',justifyContent:'center',backgroundColor:cores.superficieElevada}}>
+                  <Icon name="close" size={21} color={cores.textoPrincipal}/>
+                </TouchableOpacity>
+              </View>
+              <View style={{marginTop:14,gap:12}}>
+              <View>
+                <Text style={{ color: cores.textoSecundario, fontSize: 14, fontWeight: '700', marginBottom: 7 }}>Nome da meta</Text>
+                <CampoFormulario accessibilityLabel="Nome da meta" placeholder="Ex.: Viagem para a praia" placeholderTextColor={cores.textoIndicativo} style={estilos.campo} maxLength={150} value={nomeMeta} onChangeText={setNomeMeta} />
+              </View>
+              <View>
+                <Text style={{ color: cores.textoSecundario, fontSize: 14, fontWeight: '700', marginBottom: 7 }}>Valor desejado</Text>
+                <CampoFormulario accessibilityLabel="Valor da meta" style={estilos.campo} keyboardType="decimal-pad" value={valorMeta} onChangeText={setValorMeta} mask="currency" />
+              </View>
+              <View>
+                <Text style={{ color: cores.textoSecundario, fontSize: 14, fontWeight: '700', marginBottom: 7 }}>{modoEdicao ? 'Total guardado na meta' : 'Valor guardado fora do app'}</Text>
+                <CampoFormulario accessibilityLabel="Valor já guardado" style={estilos.campo} keyboardType="decimal-pad" value={valorAtual} onChangeText={setValorAtual} mask="currency" />
+                <Text style={{ color: cores.textoSecundario, fontSize:12,lineHeight:18,marginTop:6 }}>
+                  {modoEdicao ? `Inclui ${formatarReais(Math.min(metaSelecionada.atual, metaSelecionada.vinculado || 0))} em receitas reservadas. Ajuste aqui só a parte externa.` : 'Esse valor inicial não reduz o saldo disponível. Para reservar uma receita da conta, vincule o lançamento à meta.'}
+                </Text>
+              </View>
+              <View>
+                <Text style={{color: cores.textoSecundario, fontWeight:'700', marginBottom:7}}>Data de conclusão (opcional)</Text>
+                <CampoData placeholder="Prazo" value={prazo} onChangeText={setPrazo} style={estilos.campo} />
+              </View>
+              </View>
               {erro ? <Text style={estilosCompartilhados.erroTexto}>{erro}</Text> : null}
               <View style={estilos.modalBotoes}>
                 <TouchableOpacity style={estilos.cancelar} onPress={fecharModal} disabled={salvando}>

@@ -8,11 +8,11 @@
     "dev": "tsx watch src/servidor.ts",
     "build": "tsc",
     "start": "node dist/servidor.js",
-    "migrate": "tsx src/bancoDados/migrar.ts",
+    "migrate": "npm run build && node dist/bancoDados/migrar.js",
     "desenvolver": "tsx watch src/servidor.ts",
     "iniciar": "node dist/servidor.js",
     "compilar": "tsc",
-    "migrar": "tsx src/bancoDados/migrar.ts"
+    "migrar": "npm run build && node dist/bancoDados/migrar.js"
   },
   "dependencies": {
     "bcryptjs": "^3.0.2",

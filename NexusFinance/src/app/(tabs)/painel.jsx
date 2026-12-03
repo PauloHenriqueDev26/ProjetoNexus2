@@ -712,7 +712,7 @@ function VisaoFinanceira({ dados, aoExportar, exportando = false, aoAdicionarLim
               <Text style={{ color: Number(dados.saldoDisponivel) < 0 ? cores.perigo : cores.sucesso, fontSize: 16, fontWeight: '800', marginTop: 4 }}>
                 {formatarReais(dados.saldoDisponivel)}
               </Text>
-              <Text style={estilos.pequeno}>Já considera o que ocorreu até hoje.</Text>
+              <Text style={estilos.pequeno}>Saldo total de {formatarReais(dados.saldoTotal)} menos {formatarReais(dados.saldoReservadoMetas)} em receitas reservadas.</Text>
             </View>
 
             <View style={{flexGrow: 1, flexBasis: 145, padding: 12, borderRadius: 12, backgroundColor: "#282727", borderWidth: 1, borderColor: cores.borda }}>
@@ -720,7 +720,7 @@ function VisaoFinanceira({ dados, aoExportar, exportando = false, aoAdicionarLim
               <Text style={{ color: Number(dados.saldoPrevisto) < 0 ? cores.perigo : cores.textoLink, fontSize: 16, fontWeight: '800', marginTop: 4 }}>
                 {formatarReais(dados.saldoPrevisto)}
               </Text>
-              <Text style={estilos.pequeno}>Saldo atual mais receitas previstas menos despesas previstas.</Text>
+              <Text style={estilos.pequeno}>Inclui também pendências de meses anteriores.</Text>
             </View>
           </View>
 

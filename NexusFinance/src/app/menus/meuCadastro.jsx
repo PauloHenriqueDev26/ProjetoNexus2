@@ -126,7 +126,7 @@ export default function MeuCadastro() {
             </View>
 
             <Text style={estilos.perfilSubtitulo}>
-              Estes dados são carregados diretamente do seu cadastro.
+              O e-mail abaixo é usado para entrar e recuperar a senha.
             </Text>
           </View>
 
@@ -135,12 +135,16 @@ export default function MeuCadastro() {
               Informações pessoais
             </Text>
 
-            <CampoFormulario style={estilos.campo} placeholder="Nome completo" placeholderTextColor={cores.textoIndicativo} value={nome} onChangeText={setNome} />
+            <Text style={{color:cores.textoSecundario,fontWeight:'600',marginBottom:6}}>Nome completo</Text>
+            <CampoFormulario accessibilityLabel="Nome completo" maxLength={150} style={estilos.campo} placeholder="Nome completo" placeholderTextColor={cores.textoIndicativo} value={nome} onChangeText={setNome} />
 
-            <CampoFormulario style={estilos.campo} placeholder="E-mail" placeholderTextColor={cores.textoIndicativo} keyboardType="email-address" autoCapitalize="none" value={email} onChangeText={setEmail} mask="email" />
+            <Text style={{color:cores.textoSecundario,fontWeight:'600',marginBottom:6}}>E-mail</Text>
+            <CampoFormulario accessibilityLabel="E-mail" maxLength={150} style={estilos.campo} placeholder="E-mail" placeholderTextColor={cores.textoIndicativo} keyboardType="email-address" autoCapitalize="none" value={email} onChangeText={setEmail} mask="email" />
 
-            <CampoFormulario style={estilos.campo} placeholder="Telefone" placeholderTextColor={cores.textoIndicativo} keyboardType="phone-pad" value={telefone} onChangeText={setTelefone} mask="phone" maxLength={15} />
+            <Text style={{color:cores.textoSecundario,fontWeight:'600',marginBottom:6}}>Telefone</Text>
+            <CampoFormulario accessibilityLabel="Telefone"  style={estilos.campo} placeholder="Telefone" placeholderTextColor={cores.textoIndicativo} keyboardType="phone-pad" value={telefone} onChangeText={setTelefone} mask="phone" maxLength={15} />
 
+            <Text style={{color:cores.textoSecundario,fontWeight:'600',marginBottom:6}}>Data de nascimento</Text>
             <CampoData style={estilos.campo} placeholder="Data de nascimento (DD/MM/AAAA)" placeholderTextColor={cores.textoIndicativo} value={nascimento} onChangeText={setNascimento} />
           </View>
 

@@ -94,3 +94,30 @@ rotasOpcoesFinanceiras.get('/financeiro/anexos/:id', async (requisicao: Requisic
     proximo(falha);
   }
 });
+
+for (const metodo of ['put', 'delete'] as const) {
+  rotasOpcoesFinanceiras[metodo]('/financeiro/categorias/:id', async (req: RequisicaoAutenticada, res, next) => {
+    const id = identificadorPositivo(req.params.id);
+    const nome = typeof req.body?.nome === 'string' ? req.body.nome.trim().replace(/\s+/g, ' ') : '';
+    if (!id || (metodo === 'put' && (nome.length < 2 || nome.length > 100))) {
+      return res.status(400).json({ mensagem: 'Use um nome de 2 a 100 caracteres.' });
+    }
+    const c = await bancoDados.getConnection();
+    try {
+      await c.beginTransaction();
+      await c.query('SELECT id_usuario FROM usuarios WHERE id_usuario=? FOR UPDATE',[req.userId]);
+      const [[categoria]] = await c.query<RowDataPacket[]>('SELECT id_tipo_transacao FROM categorias WHERE id_categoria=? AND id_usuario=? AND ativa=1 AND padrao=0 FOR UPDATE',[id,req.userId]);
+      if (!categoria) throw new ErroApi(404,'Categoria pessoal não encontrada.');
+      if (metodo === 'put') {
+        const [iguais] = await c.query<RowDataPacket[]>('SELECT id_categoria FROM categorias WHERE ativa=1 AND nome=? AND id_tipo_transacao=? AND id_categoria<>? AND (id_usuario IS NULL OR id_usuario=?)',[nome,categoria.id_tipo_transacao,id,req.userId]);
+        if (iguais.length) throw new ErroApi(409,'Já existe uma categoria com esse nome.');
+        await c.execute('UPDATE categorias SET nome=? WHERE id_categoria=?',[nome,id]);
+      } else {
+        await c.execute('UPDATE categorias SET ativa=0 WHERE id_categoria=?',[id]);
+      }
+      await c.commit();
+      res.json({ mensagem: 'Categoria atualizada.' });
+    } catch (erro) { await c.rollback(); next(erro); }
+    finally { c.release(); }
+  });
+}

@@ -26,7 +26,7 @@ O backend precisa continuar aberto em um terminal enquanto o aplicativo Expo est
 - `GET /financeiro/resumo` — totais do mês, mês anterior, categorias, histórico e meta ativa.
 - `GET /financeiro/transacoes` — lista as transações do usuário autenticado.
 - `POST /financeiro/transacoes` — salva receita ou despesa, o tipo de conta, a categoria e um anexo opcional.
-- `PATCH /financeiro/transacoes/:id/confirmar` — confirma uma pendência do usuário com data até hoje. Repetir a confirmação não duplica valores; futuras e canceladas retornam 409.
+- `PATCH /financeiro/transacoes/:id/confirmar` — confirma uma pendência do usuário com data até hoje. Envie `status: Pendente` para desmarcar. Repetir a confirmação não duplica valores; futuras e canceladas retornam 409.
 - `GET /financeiro/opcoes?tipo=Receita` (ou `Despesa`) — categorias padrão e pessoais, e tipos de conta do banco.
 - `POST /financeiro/categorias` — recebe `tipo` e `nome`; cria uma categoria do usuário ou reutiliza uma já existente.
 - `GET /financeiro/anexos/:id` — baixa um anexo somente para o dono da transação.
@@ -60,11 +60,11 @@ O sistema registra solicitações de direitos do titular, mas isso não executa 
 ## Regras financeiras
 
 - `saldoTotal`: saldo inicial de todas as contas mais receitas menos despesas confirmadas com data até hoje, incluindo meses anteriores. Contas inativas preservam seu histórico no patrimônio total.
-- `saldoReservadoMetas`: saldo líquido das movimentações de todas as metas que não foram canceladas; valores inconsistentes negativos por meta são limitados a zero.
+- `saldoReservadoMetas`: receitas vinculadas a metas não canceladas, limitadas ao saldo líquido positivo de cada meta. O valor inicial e os ajustes manuais representam dinheiro externo.
 - `saldoDisponivel`: saldo total menos valores reservados nas metas. Esse cálculo é feito no backend para que todas as telas apresentem o mesmo valor.
 - `atual` e `anterior`: receitas, despesas e resultado **realizados** de cada mês. O mês atual vai até hoje; a comparação usa o mês anterior completo. `saldo` nesses objetos é o resultado mensal, não o saldo disponível.
 - `previsao`: todos os lançamentos não cancelados do mês, realizados e a realizar. `saldoPrevisto`: saldo disponível (após metas reservadas) mais pendências (inclusive atrasadas) e lançamentos futuros até o fim do mês. Valores posteriores ao mês ficam fora dessa previsão.
-- Categorias e os seis meses de histórico consideram apenas confirmados até hoje; meses vazios têm zero. Resultado anterior zero retorna percentual `null`, exibido como “Sem base de comparação”.
+- Categorias e os doze meses de histórico consideram apenas confirmados até hoje; meses vazios têm zero. Resultado anterior zero retorna percentual `null`, exibido como “Sem base de comparação”.
 - Datas financeiras seguem `CURDATE()` do MySQL; configure o fuso do banco para o calendário usado pelo negócio.
 - Valores monetários aceitam no máximo duas casas, tanto em JSON numérico quanto em texto. Excesso de precisão é rejeitado com HTTP 400; diferenças são calculadas em centavos.
 - Metas só recebem receitas confirmadas, com data até hoje. O valor inicial já igual ou superior ao objetivo cria a meta concluída. A descrição do aporte preserva os 255 caracteres da transação sem acrescentar prefixo.

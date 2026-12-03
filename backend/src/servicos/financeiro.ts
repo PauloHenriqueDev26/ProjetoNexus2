@@ -34,18 +34,16 @@ async function lerResumo(conexao: PoolConnection, idUsuario: number) {
   const [[linha]] = await conexao.query<RowDataPacket[]>(`SELECT
     DATE_FORMAT(CURDATE(), '%Y-%m-%d') AS hoje,
     (SELECT COALESCE(SUM(saldo_inicial), 0) FROM contas WHERE id_usuario = ?) AS inicial,
-    COALESCE(SUM(CASE WHEN st.nome = 'Confirmada'
+    COALESCE(SUM(CASE WHEN st.nome = 'Confirmada' AND t.data_transacao <= CURDATE()
       THEN IF(tt.nome = 'Receita', t.valor, -t.valor) ELSE 0 END), 0) AS realizado,
     COALESCE(SUM(CASE WHEN (
-      st.nome IN ('Pendente', 'Cancelada') AND t.data_transacao >= DATE_FORMAT(CURDATE(), '%Y-%m-01')
+      st.nome = 'Pendente' OR (st.nome = 'Confirmada' AND t.data_transacao > CURDATE())
     ) AND t.data_transacao <= LAST_DAY(CURDATE())
       THEN IF(tt.nome = 'Receita', t.valor, -t.valor) ELSE 0 END), 0) AS aRealizar
     FROM transacoes t JOIN tipos_transacao tt USING (id_tipo_transacao)
     JOIN status_transacao st USING (id_status_transacao)
     WHERE t.id_usuario = ?`, [idUsuario, idUsuario]);
   const hoje = String(linha.hoje);
-  // Metas são objetivos internos de planejamento e seus depósitos não são
-  // despesas nem retiram dinheiro da conta. Por isso não entram no cálculo do saldo.
   const [[linhaDespesasPeriodoAnterior]] = await conexao.query<RowDataPacket[]>(`SELECT
       COALESCE(SUM(CASE WHEN t.data_transacao < DATE_FORMAT(CURDATE(), '%Y-%m-01') THEN t.valor ELSE 0 END), 0) AS total,
       COALESCE(SUM(CASE WHEN t.data_transacao >= DATE_FORMAT(CURDATE(), '%Y-%m-01') THEN t.valor ELSE 0 END), 0) AS atual
@@ -67,10 +65,10 @@ async function lerResumo(conexao: PoolConnection, idUsuario: number) {
     ORDER BY c.padrao DESC, c.nome`, [idUsuario]);
   const [linhas] = await conexao.query<RowDataPacket[]>(`SELECT
     DATE_FORMAT(t.data_transacao, '%Y-%m') AS periodo, tt.nome AS tipo, c.nome AS categoria,
-    (st.nome = 'Confirmada') AS realizado, SUM(t.valor) AS valor
+    (st.nome = 'Confirmada' AND t.data_transacao <= CURDATE()) AS realizado, SUM(t.valor) AS valor
     FROM transacoes t JOIN tipos_transacao tt USING (id_tipo_transacao)
     JOIN status_transacao st USING (id_status_transacao) JOIN categorias c USING (id_categoria)
-    WHERE t.id_usuario = ? AND t.data_transacao >= ? AND t.data_transacao <= LAST_DAY(?)
+    WHERE t.id_usuario = ? AND st.nome <> 'Cancelada' AND t.data_transacao >= ? AND t.data_transacao <= LAST_DAY(?)
     GROUP BY periodo, tt.nome, c.nome, realizado`, [idUsuario, `${periodos[0]}-01`, hoje]);
   // Criamos os doze meses antes de acumular para preservar meses sem movimentação com zeros.
   // Isso também garante que telas e gráficos recebam sempre uma série de tamanho fixo.
@@ -80,10 +78,6 @@ async function lerResumo(conexao: PoolConnection, idUsuario: number) {
     despesas: 0,
     saldo: 0
   }));
-  // Separação usada pela projeção:
-  // realizado = Confirmada, mesmo quando o usuário paga ou recebe antes da data prevista;
-  // previsto = Pendente dentro deste mês;
-  // registros antigos cancelados aparecem como pendentes até serem atualizados ou apagados.
   const previsao = {
     totalReceitas: 0,
     totalDespesas: 0,
@@ -155,11 +149,19 @@ async function lerResumo(conexao: PoolConnection, idUsuario: number) {
   const despesasPeriodoAnterior = centavos(linhaDespesasPeriodoAnterior.total) / 100;
   const despesasPeriodoAtual = centavos(linhaDespesasPeriodoAnterior.atual) / 100;
   const diferencaDespesas = diferencaMonetaria(despesasPeriodoAtual, despesasPeriodoAnterior);
-  // O disponível representa o saldo real das contas. Contribuições às metas
-  // continuam sendo recursos já existentes e não são despesas nem reservas que reduzem esse saldo.
   const saldoTotal = (centavos(linha.inicial) + centavos(linha.realizado)) / 100;
-  const saldoReservadoMetas = 0;
-  const saldoDisponivel = saldoTotal;
+  // Apenas receitas vinculadas integram o saldo das contas. Ajustes antigos
+  // podem ter reduzido o total da meta abaixo do valor desses aportes.
+  const [reservas] = await conexao.query<RowDataPacket[]>(`SELECT
+    GREATEST(0, LEAST(
+      SUM(IF(mm.tipo = 'deposito', mm.valor, -mm.valor)),
+      SUM(IF(mm.id_transacao IS NOT NULL AND mm.tipo = 'deposito', mm.valor, 0))
+    )) AS reserva
+    FROM metas m JOIN movimentacoes_metas mm USING (id_meta)
+    WHERE m.id_usuario = ? AND m.status <> 'cancelada'
+    GROUP BY m.id_meta`, [idUsuario]);
+  const saldoReservadoMetas = reservas.reduce((soma, meta) => soma + centavos(meta.reserva), 0) / 100;
+  const saldoDisponivel = diferencaMonetaria(saldoTotal, saldoReservadoMetas);
   return {
     dataReferencia: hoje,
     saldoTotal: saldoTotal,

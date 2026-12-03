@@ -1,11 +1,14 @@
 import React, { useState } from 'react';
 import BarraNavegacao from "../../componentes/BarraNavegacao";
 import { CartaoAnimado, TelaAnimada } from "../../componentes/TelaAnimada";
-import { View, Text, TouchableOpacity, ScrollView } from 'react-native';
+import { View, TextInput, Text, TouchableOpacity, ScrollView } from 'react-native';
 import { router } from 'expo-router';
 import Icon from '@expo/vector-icons/MaterialIcons';
 import { useEstilosApp } from "../../style/style";
 export default function CentralAjuda() {
+  const [busca,setBusca] = useState('');
+  const normalizar = texto => texto.normalize('NFD').replace(/[\u0300-\u036f]/g,'').toLowerCase().trim();
+  const corresponde = item => normalizar(item.pergunta+' '+item.resposta).includes(normalizar(busca));
   const [perguntaAberta, setPerguntaAberta] = useState(null);
   const {
     cores,
@@ -40,7 +43,7 @@ export default function CentralAjuda() {
     },
     {
       id: 'metas', icone: 'flag', pergunta: 'Como crio e acompanho uma meta?',
-      resposta: 'Toque em Metas na barra inferior. Na tela de metas, escolha adicionar meta e informe o nome, o valor que deseja alcançar e quanto já guardou. O progresso também aparece no Painel financeiro.',
+      resposta: 'Toque em Metas na barra inferior. Na tela de metas, escolha adicionar meta e informe o nome, o valor que deseja alcançar e quanto já guardou. O valor inicial é externo. Receitas vinculadas reduzem o disponível. Com prazo e avisos ativos, você recebe lembretes no app no último mês, na última semana e no dia da conclusão.',
       rota: '/metas', acao: 'Abrir metas',
     },
     {
@@ -50,7 +53,7 @@ export default function CentralAjuda() {
     },
   ];
   return <>
-    <TelaAnimada style={estilos.recipiente} atraso={60}>
+    <TelaAnimada larguraMaxima={640} style={estilos.recipiente} atraso={60}>
       <ScrollView showsVerticalScrollIndicator={false} contentContainerStyle={estilosCompartilhados.espacamentoInferior120}>
         <CartaoAnimado style={estilos.cartao} atraso={40}>
           <View style={{ paddingHorizontal: 18, paddingTop: 18, paddingBottom: 14 }}>
@@ -80,7 +83,10 @@ export default function CentralAjuda() {
           </View>
           <View style={estilos.divisor} />
           <Text style={estilos.cartaoTitulo}>Dúvidas frequentes</Text>
-          {perguntas.map((item, indice) => {
+          <TextInput accessibilityLabel="Buscar ajuda" placeholder="Buscar por assunto" placeholderTextColor={cores.textoSecundario} value={busca} onChangeText={setBusca}
+            style={{color:cores.textoPrincipal,borderColor:cores.borda,borderWidth:1,borderRadius:12,padding:13,fontSize:16,marginHorizontal:18,marginVertical:10,backgroundColor:cores.superficie}}/> 
+          {!perguntas.some(corresponde) && <Text style={{color:cores.textoSecundario}}>Nenhuma resposta encontrada. Tente outra palavra.</Text>}
+          {perguntas.filter(corresponde).map((item, indice) => {
             const aberta = perguntaAberta === item.id;
             return <View key={item.id}>
               {indice > 0 ? <View style={estilos.divisor} /> : null}

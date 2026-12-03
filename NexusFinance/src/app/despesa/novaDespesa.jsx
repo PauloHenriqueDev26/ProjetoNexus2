@@ -1,3 +1,4 @@
+import { dataParaIso } from '../../servicos/entradaData.mjs';
 import ModalAviso from "../../componentes/ModalAviso";
 import CampoData from "../../componentes/CampoData";
 import { SeletoresTransacao, AnexoTransacao } from "../../componentes/OpcoesTransacao";
@@ -106,7 +107,7 @@ export default function NovaDespesa() {
             </View>
             <View style={estilosCompartilhados.flexivel}>
               <Text style={estilos.listaItemTexto}>Despesa paga</Text>
-              <Text style={estilos.listaItemSecundario}>{paga ? 'Confirmada' : 'Pendente'}</Text>
+              <Text style={estilos.listaItemSecundario}>{dataParaIso(dados) > hoje() ? (paga ? 'Agendada · entra no saldo na data indicada' : 'Agendada · aguarda confirmação') : paga ? 'Confirmada' : 'Pendente'}</Text>
             </View>
             <Switch value={paga} onValueChange={setPaga} />
           </View>

@@ -122,6 +122,11 @@ export default function Inicial() {
     .reduce((maior, item) => !maior || Number(item.valor) > Number(maior.valor) ? item : maior, null);
   const participacaoCategoria = maiorCategoria && Number(despesa) > 0 ? Number(maiorCategoria.valor) / Number(despesa) * 100 : 0;
   const formatarPercentual = valor => `${valor.toLocaleString('pt-BR', { maximumFractionDigits: 1 })}%`;
+  const agoraResumo = new Date();
+  const diaAtual = agoraResumo.getDate();
+  const diasNoMes = new Date(agoraResumo.getFullYear(), agoraResumo.getMonth() + 1, 0).getDate();
+  const diasRestantes = Math.max(0, diasNoMes - diaAtual);
+  const gastoMedioDiario = diaAtual > 0 ? despesa / diaAtual : 0;
 
   const metasProximas = metas
     .map(meta => ({
@@ -336,9 +341,13 @@ export default function Inicial() {
 
                   {[
                     { titulo: 'Resultado do mês', descricao: 'Receitas menos despesas realizadas', valor: totais.saldo, destacar: true },
+                    { titulo: 'A receber', descricao: 'Receitas ainda previstas neste mês', valor: dados.previsao?.receitasPrevistas },
+                    { titulo: 'A pagar', descricao: 'Despesas ainda previstas neste mês', valor: dados.previsao?.despesasPrevistas },
+                    { titulo: 'Resultado estimado', descricao: 'Entradas menos saídas de todo o mês', valor: dados.previsao?.saldo, destacar: true },
+                    { titulo: 'Reservado em metas', descricao: 'Receitas das contas já separadas para seus objetivos', valor: dados.saldoReservadoMetas },
                     { titulo: 'Saldo previsto', descricao: 'No fim do mês, com os lançamentos previstos', valor: dados.saldoPrevisto, destacar: false },
                   ].map(item => (
-                    <View key={item.titulo} style={{ paddingVertical: 12 }}>
+                    <View key={item.titulo} style={{ borderBottomWidth:1,borderColor:cores.borda,paddingVertical: 12 }}>
                       <View style={{ flexDirection: 'row', flexWrap: 'wrap', justifyContent: 'space-between', alignItems: 'baseline', gap: 8 }}>
                         <Text style={{ color: cores.textoPrincipal, fontSize: 14, fontWeight: '600' }}>{item.titulo}</Text>
                         <Text style={{ color: !saldoVisivel || Number(item.valor) === 0 ? cores.textoPrincipal : Number(item.valor) < 0 ? cores.perigo : item.destacar ? cores.sucesso : cores.textoLink, fontSize: 20, fontWeight: '800', flexShrink: 1 }}>
@@ -373,6 +382,22 @@ export default function Inicial() {
                       <Text style={{ color: cores.textoSecundario, fontSize: 11, lineHeight: 16, marginTop: 4 }}>
                         {!saldoVisivel || temComparacaoDespesas ? 'Vs. mesmo período do mês anterior' : 'Sem base no mês anterior'}
                       </Text>
+                    </View>
+                    <View style={{ flexGrow: 1, flexBasis: 135, minWidth: 0, padding: 12, borderRadius: 14, backgroundColor: cores.superficieElevada }}>
+                      <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6 }}>
+                        <Icon name="calendar-month" size={17} color={cores.textoLink} />
+                        <Text style={{ flex: 1, color: cores.textoSecundario, fontSize: 12, fontWeight: '600' }}>Gasto médio por dia</Text>
+                      </View>
+                      <Text style={{ color: cores.textoPrincipal, fontSize: 20, fontWeight: '800', marginTop: 8 }}>{saldoVisivel ? formatarReais(gastoMedioDiario) : '••••'}</Text>
+                      <Text style={{ color: cores.textoSecundario, fontSize: 11, lineHeight: 16, marginTop: 4 }}>Com base nos {diaAtual} dias decorridos</Text>
+                    </View>
+                    <View style={{ flexGrow: 1, flexBasis: 135, minWidth: 0, padding: 12, borderRadius: 14, backgroundColor: cores.superficieElevada }}>
+                      <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6 }}>
+                        <Icon name="hourglass-bottom" size={17} color={cores.textoLink} />
+                        <Text style={{ flex: 1, color: cores.textoSecundario, fontSize: 12, fontWeight: '600' }}>Calendário do mês</Text>
+                      </View>
+                      <Text style={{ color: cores.textoPrincipal, fontSize: 20, fontWeight: '800', marginTop: 8 }}>{diasRestantes} dias restantes</Text>
+                      <Text style={{ color: cores.textoSecundario, fontSize: 11, lineHeight: 16, marginTop: 4 }}>Dia {diaAtual} de {diasNoMes}</Text>
                     </View>
                   </View>
 

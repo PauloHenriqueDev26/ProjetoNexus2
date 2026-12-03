@@ -47,11 +47,11 @@ const ACOES_ADICIONAR = [{
 }, {
   label: 'Categoria',
   icon: 'category',
-  route: '/categoria'
+  route: '/categoria?novo=1'
 }, {
   label: 'Metas',
   icon: 'flag',
-  route: '/metas'
+  route: '/metas?novo=1'
 }];
 const MAIS_ACOES = [{
   label: "Painel financeiro",

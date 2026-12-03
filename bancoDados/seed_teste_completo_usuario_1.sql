@@ -34,7 +34,7 @@
 -- SET @tipo_despesa := (SELECT id_tipo_transacao FROM tipos_transacao WHERE nome = 'Despesa' LIMIT 1);
 -- SET @status_confirmada := (SELECT id_status_transacao FROM status_transacao WHERE nome = 'Confirmada' LIMIT 1);
 -- SET @status_pendente := (SELECT id_status_transacao FROM status_transacao WHERE nome = 'Pendente' LIMIT 1);
--- SET @status_cancelada := (SELECT id_status_transacao FROM status_transacao WHERE nome = 'Cancelada' LIMIT 1);
+
 
 -- -- Categoria personalizada para testar também o seletor de categorias.
 -- INSERT INTO categorias (id_usuario, id_tipo_transacao, nome, padrao, ativa)

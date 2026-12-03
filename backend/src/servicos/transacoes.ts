@@ -24,12 +24,12 @@ export function converterValorMonetario(valor: unknown): number {
   if (!limpo) return Number.NaN;
   if (limpo.includes(',')) {
     if (!/^(?:\d{1,3}(?:\.\d{3})*|\d+),\d{1,2}$/.test(limpo)) return Number.NaN;
-    return converterValorMonetario(Number(limpo.replace(/\./g, '').replace(',', '.')));
+    return Number(limpo.replace(/\./g, '').replace(',', '.'));
   }
   if (/^\d{1,3}(?:\.\d{3})+$/.test(limpo)) {
-    return converterValorMonetario(Number(limpo.replace(/\./g, '')));
+    return Number(limpo.replace(/\./g, ''));
   }
-  return /^\d+(?:\.\d{1,2})?$/.test(limpo) ? converterValorMonetario(Number(limpo)) : Number.NaN;
+  return /^\d+(?:\.\d{1,2})?$/.test(limpo) ? Number(limpo) : Number.NaN;
 }
 export function dataTransacaoValida(data: string): boolean {
   if (!/^\d{4}-\d{2}-\d{2}$/.test(data) || Number(data.slice(0, 4)) < 1000) return false;
@@ -47,17 +47,14 @@ export async function confirmarTransacao(idUsuario: number, idTransacao: unknown
   const conexao = await bancoDados.getConnection();
   try {
     await conexao.beginTransaction();
-    const [[transacao]] = await conexao.query<RowDataPacket[]>(`SELECT st.nome AS status
+    const [[transacao]] = await conexao.query<RowDataPacket[]>(`SELECT st.nome AS status, t.data_transacao > CURDATE() AS futura
        FROM transacoes t JOIN status_transacao st USING (id_status_transacao)
        WHERE t.id_transacao = ? AND t.id_usuario = ? FOR UPDATE`, [id, idUsuario]);
     if (!transacao) throw new ErroApi(404, 'Transação não encontrada.');
+    if (transacao.status === 'Cancelada') throw new ErroApi(409, 'Uma transação cancelada não pode ser confirmada ou desmarcada.');
+    if (transacao.futura) throw new ErroApi(409, 'Aguarde a data do lançamento para alterar a confirmação desta transação.');
 
     const novoStatus = transacao.status === 'Confirmada' ? 'Pendente' : 'Confirmada';
-    if (novoStatus === 'Pendente') {
-      const [[vinculo]] = await conexao.query<RowDataPacket[]>(
-        "SELECT id_meta FROM movimentacoes_metas WHERE id_transacao = ? AND tipo = 'deposito' LIMIT 1 FOR UPDATE", [id]);
-      if (vinculo) throw new ErroApi(409, 'Remova o vínculo com a meta na edição do lançamento antes de desmarcar a confirmação.');
-    }
     await conexao.execute(`UPDATE transacoes SET id_status_transacao =
       (SELECT id_status_transacao FROM status_transacao WHERE nome = ?)
       WHERE id_transacao = ? AND id_usuario = ?`, [novoStatus, id, idUsuario]);
@@ -93,7 +90,6 @@ export async function criarTransacao(idUsuario: number, corpo: Record<string, un
   if (quantidadeParcelas > 1 && (corpo.recorrente === true || corpo.recorrente === 'true')) throw new ErroApi(400, 'Uma transação não pode ser parcelada e recorrente ao mesmo tempo.');
   if (quantidadeParcelas > 1 && metaId) throw new ErroApi(400, 'Receitas parceladas não podem ser enviadas diretamente para uma meta.');
   if (!dataTransacaoValida(data)) throw new ErroApi(400, 'Informe uma data válida.');
-  if (!dataTransacaoValida(dataParcela(data, quantidadeParcelas - 1))) throw new ErroApi(400, 'A data da última parcela excede o calendário permitido.');
   if (observacoes && observacoes.length > 5000) throw new ErroApi(400, 'A observação deve ter até 5000 caracteres.');
   if (arquivo && !arquivo.size) throw new ErroApi(400, 'O arquivo está vazio.');
   let anexoValidado: { tipo: string; checksum: string } | null = null;
@@ -225,7 +221,7 @@ export async function atualizarTransacao(idUsuario: number, idTransacao: unknown
   if (!idCategoria) throw new ErroApi(400, 'Selecione uma categoria válida.');
   if (!idTipoConta) throw new ErroApi(400, 'Selecione um tipo de conta válido.');
   if (corpo.metaId !== undefined && corpo.metaId !== null && corpo.metaId !== '' && !metaId) throw new ErroApi(400, 'Selecione uma meta válida.');
-  if (statusNome !== 'Pendente' && statusNome !== 'Confirmada') throw new ErroApi(400, 'Status inválido.');
+  if (statusNome !== 'Pendente' && statusNome !== 'Confirmada' && statusNome !== 'Cancelada') throw new ErroApi(400, 'Status inválido.');
   if (arquivo && !arquivo.size) throw new ErroApi(400, 'O arquivo está vazio.');
   let anexoValidado: { tipo: string; checksum: string } | null = null;
   if (arquivo) {
@@ -251,6 +247,7 @@ export async function atualizarTransacao(idUsuario: number, idTransacao: unknown
       const [[relogio]] = await conexao.query<RowDataPacket[]>("SELECT DATE_FORMAT(CURDATE(), '%Y-%m-%d') AS hoje");
       if (data > relogio.hoje) throw new ErroApi(400, 'Receitas futuras não podem ser enviadas para uma meta.');
     }
+    if (recorrente && statusNome === 'Cancelada') throw new ErroApi(400, 'Um lançamento cancelado não pode ser recorrente.');
     if (recorrente && Number(transacao.totalParcelas || 0) > 1) throw new ErroApi(400, 'Uma parcela não pode ser recorrente.');
 
     const [[categoria]] = await conexao.query<RowDataPacket[]>(`SELECT id_categoria AS id FROM categorias
@@ -274,16 +271,13 @@ export async function atualizarTransacao(idUsuario: number, idTransacao: unknown
       if (!meta) throw new ErroApi(400, 'A meta selecionada não está disponível.');
     }
 
-    // Reutiliza também regras desativadas, preservando o cursor dos meses já gerados.
-    // Se houver regras legadas duplicadas, mantém somente a mais avançada.
-    const [recorrenciasAtuais] = await conexao.query<RowDataPacket[]>('SELECT id_recorrencia AS id FROM recorrencias WHERE id_transacao_origem = ? AND id_usuario = ? ORDER BY ultima_geracao DESC, id_recorrencia DESC FOR UPDATE', [id, idUsuario]);
+    const [recorrenciasAtuais] = await conexao.query<RowDataPacket[]>('SELECT id_recorrencia AS id FROM recorrencias WHERE id_transacao_origem = ? AND id_usuario = ? AND ativa = TRUE FOR UPDATE', [id, idUsuario]);
     if (recorrente && !recorrenciasAtuais.length) {
       await conexao.execute("INSERT INTO recorrencias (id_usuario, id_transacao_origem, frequencia, data_inicio) VALUES (?, ?, 'mensal', ?)", [idUsuario, id, data]);
     } else if (!recorrente && recorrenciasAtuais.length) {
       await conexao.execute('UPDATE recorrencias SET ativa = FALSE WHERE id_transacao_origem = ? AND id_usuario = ?', [id, idUsuario]);
     } else if (recorrente && recorrenciasAtuais.length) {
-      await conexao.execute('UPDATE recorrencias SET ativa = FALSE WHERE id_transacao_origem = ? AND id_usuario = ?', [id, idUsuario]);
-      await conexao.execute('UPDATE recorrencias SET data_inicio = ?, ativa = TRUE WHERE id_recorrencia = ? AND id_usuario = ?', [data, recorrenciasAtuais[0].id, idUsuario]);
+      await conexao.execute('UPDATE recorrencias SET data_inicio = ? WHERE id_transacao_origem = ? AND id_usuario = ? AND ativa = TRUE', [data, id, idUsuario]);
     }
 
     const [[vinculoMeta]] = await conexao.query<RowDataPacket[]>('SELECT id_meta AS id FROM movimentacoes_metas WHERE id_transacao = ? AND tipo = \'deposito\' LIMIT 1 FOR UPDATE', [id]);
@@ -361,7 +355,7 @@ export async function excluirTransacao(idUsuario: number, idTransacao: unknown) 
       await conexao.execute(`UPDATE metas SET status = IF(status <> 'cancelada' AND
         (SELECT COALESCE(SUM(CASE WHEN tipo = 'deposito' THEN valor ELSE -valor END), 0)
          FROM movimentacoes_metas WHERE id_meta = ?) >= valor_objetivo, 'concluida',
-        IF(status = 'cancelada', 'cancelada', 'em_andamento'))
+        IF(status = 'cancelada', 'cancelada', 'em andamento'))
         WHERE id_meta = ? AND id_usuario = ?`, [idMeta, idMeta, idUsuario]);
     }
 

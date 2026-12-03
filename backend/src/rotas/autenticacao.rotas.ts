@@ -28,6 +28,39 @@ interface RecoveryRow extends RowDataPacket {
   utilizado: number;
 }
 export const rotasAutenticacao = Router();
+// Janela local compartilhada entre validação e consumo do código.
+const janela = 15 * 60 * 1000;
+const tentativas = new Map<string, { quantidade: number; fim: number }>();
+setInterval(() => {
+  for (const [chave, registro] of tentativas) {
+    if (registro.fim <= Date.now()) tentativas.delete(chave);
+  }
+}, 60000).unref();
+
+function limitar(grupo: string, limite: number): import('express').RequestHandler {
+  return (req, res, next) => {
+    const agora = Date.now();
+    const email = normalizarEmail(req.body?.email);
+    const limites: [string, number][] = [[grupo + ':ip:' + req.ip, limite * 10]];
+    if (emailValido(email)) limites.push([grupo + ':conta:' + hashCodigo(email), limite]);
+    for (const [chave, maximo] of limites) {
+      const anterior = tentativas.get(chave);
+      const registro = anterior && anterior.fim > agora ? anterior : { quantidade: 0, fim: agora + janela };
+      if (registro.quantidade >= maximo) {
+        res.setHeader('Retry-After', Math.ceil((registro.fim - agora) / 1000));
+        res.status(429).json({ mensagem: 'Muitas tentativas. Aguarde até 15 minutos e tente novamente.' });
+        return;
+      }
+      registro.quantidade++;
+      tentativas.set(chave, registro);
+      if (grupo === 'login') res.once('finish', () => {
+        if (res.statusCode === 200) registro.quantidade--;
+      });
+    }
+    next();
+  };
+}
+
 function hashCodigo(codigo: string): string {
   return createHmac('sha256', configuracao.recuperacao.segredo).update(codigo).digest('hex');
 }
@@ -89,7 +122,7 @@ rotasAutenticacao.post('/cadastro', async (requisicao, resposta, proximo) => {
     proximo(falha);
   }
 });
-rotasAutenticacao.post('/login', async (requisicao, resposta, proximo) => {
+rotasAutenticacao.post('/login', limitar('login', 10), async (requisicao, resposta, proximo) => {
   try {
     const email = normalizarEmail(requisicao.body.email);
     const senha = requisicao.body.senha;
@@ -144,7 +177,7 @@ rotasAutenticacao.post('/logout', autenticar, (_requisicao, resposta) => {
     mensagem: 'Logout realizado. Remova o token salvo no aplicativo.'
   });
 });
-rotasAutenticacao.post('/recuperar-senha', async (requisicao, resposta, proximo) => {
+rotasAutenticacao.post('/recuperar-senha', limitar('envio', 5), async (requisicao, resposta, proximo) => {
   try {
     const email = normalizarEmail(requisicao.body.email);
     if (!emailValido(email)) return resposta.status(400).json({
@@ -165,7 +198,7 @@ rotasAutenticacao.post('/recuperar-senha', async (requisicao, resposta, proximo)
     proximo(falha);
   }
 });
-rotasAutenticacao.post('/validar-codigo', async (requisicao, resposta, proximo) => {
+rotasAutenticacao.post('/validar-codigo', limitar('codigo', 10), async (requisicao, resposta, proximo) => {
   try {
     const email = normalizarEmail(requisicao.body.email);
     const codigo = typeof requisicao.body.codigo === 'string' ? requisicao.body.codigo.trim() : '';
@@ -180,7 +213,7 @@ rotasAutenticacao.post('/validar-codigo', async (requisicao, resposta, proximo) 
     proximo(falha);
   }
 });
-rotasAutenticacao.post('/nova-senha', async (requisicao, resposta, proximo) => {
+rotasAutenticacao.post('/nova-senha', limitar('codigo', 10), async (requisicao, resposta, proximo) => {
   try {
     const email = normalizarEmail(requisicao.body.email);
     const codigo = typeof requisicao.body.codigo === 'string' ? requisicao.body.codigo.trim() : '';

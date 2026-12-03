@@ -44,6 +44,10 @@ aplicativo.use((_requisicao, resposta, proximo) => {
 
 // Converte o corpo JSON das requisições em objeto JavaScript e limita seu tamanho.
 aplicativo.use(express.json({ limit: '100kb' }));
+aplicativo.use((req, _res, next) => {
+  req.body ??= {};
+  next();
+});
 
 // Endpoint público usado para confirmar que a API está respondendo.
 aplicativo.get('/', (_requisicao, resposta) => {
@@ -79,6 +83,11 @@ aplicativo.use((falha: Error, _requisicao: Request, resposta: Response, _proximo
   // Falha disparada pelo parser quando o conteúdo JSON enviado pelo cliente está malformado.
   if ((falha as { type?: string }).type === 'entity.parse.failed') {
     resposta.status(400).json({ mensagem: 'Dados da requisição inválidos.' });
+    return;
+  }
+
+  if ((falha as { type?: string }).type === 'entity.too.large') {
+    resposta.status(413).json({ mensagem: 'Dados enviados excedem o tamanho permitido.' });
     return;
   }
 
